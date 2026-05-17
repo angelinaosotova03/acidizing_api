@@ -1,0 +1,20 @@
+.env
+.env.example
+.claude/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+# ML-модели монтируются снаружи
+models/
+# тренировочные данные и скрипты не нужны в рантайме
+train.py
+visualize.py
+*.xlsx
+*.png
+# системные файлы
+nohup.out
+restart.sh
+opz_api.service
+docker-compose.yml
+.DS_Store

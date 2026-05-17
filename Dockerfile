@@ -1,0 +1,21 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# libgomp нужен scikit-learn для параллельных деревьев Random Forest
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app.py auth.py config.py data.py features.py models.py predict.py ./
+COPY db/ db/
+COPY tables/ tables/
+
+# models/ монтируется через bind mount в docker-compose, каталог нужен заранее
+RUN mkdir -p models
+
+EXPOSE 8000
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
