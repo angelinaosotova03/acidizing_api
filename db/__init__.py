@@ -2,12 +2,12 @@ import logging
 
 import tables  # noqa: импортирует все классы, регистрируя их в SQLModel.metadata
 from db import engine as _engine
-from db.predictions import save_prediction, get_recent  # noqa: F401
+from db.predictions import upsert_prediction, get_recent  # noqa: F401
 from sqlmodel import SQLModel
 
 log = logging.getLogger(__name__)
 
-__all__ = ["init", "close", "is_ready", "save_prediction", "get_recent"]
+__all__ = ["init", "close", "is_ready", "upsert_prediction", "get_recent"]
 
 
 def init(database_url: str) -> None:
