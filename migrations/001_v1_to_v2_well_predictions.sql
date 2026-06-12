@@ -45,5 +45,13 @@ BEGIN
     legacy_name := 'well_predictions_legacy_' || to_char(now(), 'YYYYMMDD');
 
     EXECUTE format('ALTER TABLE well_predictions RENAME TO %I', legacy_name);
+
+    -- ALTER TABLE RENAME не переименовывает индексы/constraint'ы — без этого
+    -- имена "well_predictions_pkey" и "ix_well_predictions_username" остаются
+    -- занятыми архивной таблицей, и create_all() для новой well_predictions
+    -- падает с DuplicateTable. Архивной таблице PK/индекс для чтения не нужны.
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS well_predictions_pkey', legacy_name);
+    EXECUTE 'DROP INDEX IF EXISTS ix_well_predictions_username';
+
     RAISE NOTICE 'well_predictions (v1) переименована в % — новую таблицу создаст приложение при старте', legacy_name;
 END $$;

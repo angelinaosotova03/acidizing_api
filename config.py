@@ -27,13 +27,15 @@ COL_MAP = {
     **{f"month_{i}_before_liquid": f"Месяц {i} (Арпс) - Жидкость" for i in range(1, 13)},
 }
 
-# Минимальный набор колонок, который должен присутствовать в запросе к API
+# Минимальный набор колонок, который должен присутствовать в запросе к API.
+# vol_ek (объём ЭК, м³) — вход API; внутри add_engineered_features из него
+# восстанавливается to_lower_perf (м), который используется моделью (FEATURE_COLS).
 BASE_INPUT_COLS = [
     "ks_vol",
     "flush_vol",
     "perf_sum",
     "nkt_vol",
-    "to_lower_perf",
+    "vol_ek",
     "grp_done",
     "is_horizontal",
     *MONTHS_BEFORE,

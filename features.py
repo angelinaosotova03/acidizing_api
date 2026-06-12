@@ -71,7 +71,13 @@ def add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
         arps_liquid.columns = ["arps_q0_liquid", "arps_Di_liquid"]
         df[["arps_q0_liquid", "arps_Di_liquid"]] = arps_liquid
 
-    # объём ЭК: от нижней точки НКТ до нижней точки перфорации
+    # объём ЭК: от нижней точки НКТ до нижней точки перфорации.
+    # На входе либо to_lower_perf (м, обучающие данные), либо vol_ek (м³,
+    # вход API) — восстанавливаем to_lower_perf тем же диаметром ЭК, чтобы
+    # остальной пайплайн (vol_required_flush, coverage, FEATURE_COLS) не менялся
+    if "to_lower_perf" not in df.columns and "vol_ek" in df.columns:
+        df["to_lower_perf"] = df["vol_ek"] / (np.pi * _EK_INNER_DIAMETER ** 2 / 4)
+
     if "to_lower_perf" in df.columns:
         df["vol_ek"] = df["to_lower_perf"] * np.pi * _EK_INNER_DIAMETER ** 2 / 4
 

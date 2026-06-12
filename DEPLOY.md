@@ -22,6 +22,9 @@
   `ExtendedWellInput`/`LiquidCurveInput` (добавлены `reservoir_pressure`,
   `pzab_before`, `kpr_before`, опционально `month_N_before_liquid`,
   опционально `well_id`).
+- Поле `to_lower_perf` (м, "до нижней перфорации") переименовано в `vol_ek`
+  (м³, "объём эксплуатационной колонны") во всех 5 эндпоинтах и в
+  `GET /api/v1/predict/history` (см. REPORT.md, раздел 10).
 
 ## 2. Артефакты для деплоя
 
@@ -71,30 +74,38 @@ docker compose build api
 как было воспроизведено локально). Порядок действий — **до** запуска новой
 версии приложения.
 
-### 3.1 Применить скрипт миграции
+### 3.1 Применить скрипты миграции
 
-Готовый скрипт `migrations/001_v1_to_v2_well_predictions.sql` — идемпотентен,
-безопасно запускать перед каждым деплоем (можно гонять повторно без
-последствий):
-- если таблицы `well_predictions` нет — ничего не делает (новая версия
-  создаст её сама при старте с правильной схемой);
-- если уже новая схема (есть колонка `kpr_after`) — ничего не делает;
-- если старая схема (есть `effect`/`cumulative`, нет `kpr_after`) —
-  переименовывает `well_predictions` → `well_predictions_legacy_<YYYYMMDD>`
-  (данные не удаляются, новая версия создаст свежую `well_predictions` при
-  старте).
+Все скрипты в `migrations/` идемпотентны — безопасно запускать перед каждым
+деплоем по очереди (по номеру), повторный запуск ничего не ломает:
+
+- **`001_v1_to_v2_well_predictions.sql`**:
+  - если таблицы `well_predictions` нет — ничего не делает (новая версия
+    создаст её сама при старте с правильной схемой);
+  - если уже новая схема (есть колонка `kpr_after`) — ничего не делает;
+  - если старая схема (есть `effect`/`cumulative`, нет `kpr_after`) —
+    переименовывает `well_predictions` → `well_predictions_legacy_<YYYYMMDD>`
+    (данные не удаляются, новая версия создаст свежую `well_predictions` при
+    старте).
+- **`002_to_lower_perf_to_vol_ek.sql`**: переименовывает
+  `well_predictions.to_lower_perf` (м) → `vol_ek` (м³) и пересчитывает уже
+  сохранённые значения (раздел 10 `REPORT.md`). Если колонки `to_lower_perf`
+  нет (новая таблица создана `create_all()` уже с `vol_ek`, либо миграция уже
+  выполнена) — ничего не делает.
 
 Если Postgres поднят как сервис `postgres` в `docker-compose.yml`:
 ```bash
 docker compose exec -T postgres psql -U opz -d opz < migrations/001_v1_to_v2_well_predictions.sql
+docker compose exec -T postgres psql -U opz -d opz < migrations/002_to_lower_perf_to_vol_ek.sql
 ```
 
 Если используется внешний managed Postgres (не в docker-compose):
 ```bash
 psql "$DATABASE_URL" -f migrations/001_v1_to_v2_well_predictions.sql
+psql "$DATABASE_URL" -f migrations/002_to_lower_perf_to_vol_ek.sql
 ```
 
-В выводе будет `NOTICE` с описанием того, что сделал скрипт (или что
+В выводе будет `NOTICE` с описанием того, что сделал каждый скрипт (или что
 миграция не требовалась).
 
 ### 3.2 Сверка новой схемы (для справки)

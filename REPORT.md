@@ -879,7 +879,7 @@ API: `POST /api/v1/predict/oil`, `/kpr`, `/pzab`, `/liquid`, `/liquid_curve`
 | Колонки | Кем заполняются |
 |---|---|
 | `well_id`, `username`, `created_at`, `updated_at` | служебные, любым эндпоинтом |
-| `month_1..12_before`, `ks_vol`, `flush_vol`, `perf_sum`, `nkt_vol`, `to_lower_perf`, `grp_done`, `grp_mass`, `is_horizontal`, `reservoir_pressure`, `pzab_before`, `kpr_before` | входные параметры — любым из `/kpr`, `/pzab`, `/liquid`, `/oil`, `/liquid_curve` (все используют `ExtendedWellInput`) |
+| `month_1..12_before`, `ks_vol`, `flush_vol`, `perf_sum`, `nkt_vol`, `vol_ek`, `grp_done`, `grp_mass`, `is_horizontal`, `reservoir_pressure`, `pzab_before`, `kpr_before` | входные параметры — любым из `/kpr`, `/pzab`, `/liquid`, `/oil`, `/liquid_curve` (все используют `ExtendedWellInput`) |
 | `month_1..12_before_liquid` | только `/liquid_curve` (`LiquidCurveInput`) |
 | `kpr_after` | `/kpr` |
 | `pzab_after` | `/pzab` |
@@ -923,3 +923,51 @@ API: `POST /api/v1/predict/oil`, `/kpr`, `/pzab`, `/liquid`, `/liquid_curve`
 `well_id`, читает `/history` и проверяет, что все 5 наборов результатов
 объединены в одной строке) — пройден на живом Postgres
 (`localhost:5432`, `opz`/`opz`). `/health.db_ready == true`.
+
+## 10. Входной параметр `to_lower_perf` → `vol_ek` (объём ЭК, м³)
+
+**Проблема:** входной параметр `to_lower_perf` ("до нижней перфорации", м)
+неочевиден для пользователя фронтенда и используется только как промежуточная
+величина для расчёта `vol_ek` (объём эксплуатационной колонны) —
+геометрической оценки объёма, который нужно "продавить" до пласта.
+
+**Решение:** в `ExtendedWellInput`/`PredictHistoryItem` (`app.py`) и
+`BASE_INPUT_COLS` (`config.py`) поле `to_lower_perf` (м) заменено на `vol_ek`
+(объём ЭК, м³) — более понятный пользователю параметр. Внутри
+`add_engineered_features` (`features.py`) обратное преобразование
+восстанавливает `to_lower_perf` тем же диаметром ЭК, что и раньше:
+
+```python
+if "to_lower_perf" not in df.columns and "vol_ek" in df.columns:
+    df["to_lower_perf"] = df["vol_ek"] / (np.pi * _EK_INNER_DIAMETER ** 2 / 4)
+
+if "to_lower_perf" in df.columns:
+    df["vol_ek"] = df["to_lower_perf"] * np.pi * _EK_INNER_DIAMETER ** 2 / 4
+```
+
+Связь строго линейная и обратимая (`_EK_INNER_DIAMETER = 0.150` м,
+константа), поэтому:
+- **переобучение моделей не требуется** — `to_lower_perf` как признак модели
+  (`FEATURE_COLS`/`COL_MAP`) и обучающие данные (`dataset_*_clean.xlsx`,
+  колонка "До нижней перфорации") не меняются;
+- для обучающих данных (где `to_lower_perf` уже есть в `df`) новая ветка не
+  срабатывает — `add_engineered_features` ведёт себя как раньше;
+- проверено на скважине "Файл 19951": `to_lower_perf=147.0` м ⇔
+  `vol_ek=2.5977` м³ — прогноз `/oil` идентичен (`effect=3.254`,
+  `effect_duration_months=7`).
+
+**Важная оговорка:** эквивалентность точна только если `vol_ek` рассчитан с
+тем же диаметром 0.150 м. Если в будущем `vol_ek` будет браться из реальных
+данных по фактическому диаметру ЭК конкретной скважины (varies), обратно
+восстановленный `to_lower_perf` будет слегка отличаться от значений, на
+которых обучалась модель — небольшой сдвиг распределения признака
+(`to_lower_perf`, `vol_ek`, `vol_required_flush`, `flush_ratio`, `coverage`),
+не проверенный на исторических данных.
+
+### Миграция БД (`migrations/002_to_lower_perf_to_vol_ek.sql`)
+
+`well_predictions.to_lower_perf` (м) → `well_predictions.vol_ek` (м³, с
+пересчётом существующих значений по той же формуле). Идемпотентна: если
+таблицы нет, либо колонки `vol_ek` уже нет/есть — соответствующий случай
+обрабатывается без ошибок. Применяется так же, как `001_*` (раздел 3
+`DEPLOY.md`), **до** перезапуска контейнера `opz` с новым кодом.

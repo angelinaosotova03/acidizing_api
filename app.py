@@ -126,7 +126,7 @@ class WellInput(BaseModel):
     flush_vol     : float = Field(0.0,  ge=0, description="объём продавки, м³")
     perf_sum      : float = Field(...,  gt=0, description="сумма перфорации, м")
     nkt_vol       : float = Field(...,  gt=0, description="объём НКТ, м³")
-    to_lower_perf : float = Field(...,  ge=0, description="до нижней перфорации, м")
+    vol_ek        : float = Field(...,  ge=0, description="объём эксплуатационной колонны, м³")
     grp_done      : int   = Field(0,   ge=0, le=1, description="ГРП выполнено (0/1)")
     grp_mass      : float = Field(0.0, ge=0,  description="масса пропанта ГРП, т")
     is_horizontal : int   = Field(0,   ge=0, le=1, description="горизонтальная скважина (0/1)")
@@ -219,7 +219,7 @@ class PredictHistoryItem(BaseModel):
     flush_vol    : float | None = None
     perf_sum     : float | None = None
     nkt_vol      : float | None = None
-    to_lower_perf: float | None = None
+    vol_ek       : float | None = None
     grp_done     : int | None = None
     grp_mass     : float | None = None
     is_horizontal: int | None = None

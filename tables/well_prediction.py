@@ -33,7 +33,7 @@ class WellPrediction(SQLModel, table=True):
     flush_vol    : float
     perf_sum     : float
     nkt_vol      : float
-    to_lower_perf: float
+    vol_ek       : float
     grp_done     : int
     grp_mass     : float
     is_horizontal: int
